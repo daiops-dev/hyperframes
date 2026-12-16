@@ -113,7 +113,7 @@ const PATCHES = [
     file: 'skills/hyperframes-cli/SKILL.md',
     what: 'render a draft instead of handing over a preview URL',
     find: /^4\. `hyperframes preview --background`.*$/m,
-    replace: '4. Render a draft (`hyperframes render -q draft`) and attach the mp4 (DAIOps: nobody can open a preview URL from a chat).',
+    replace: '4. Only after steps 1 to 3 pass and you have read the PNGs, render a draft (`hyperframes render -q draft`) and attach the mp4 (DAIOps: nobody can open a preview URL from a chat).',
     expect: 1,
   },
   {
