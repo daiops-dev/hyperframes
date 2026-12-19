@@ -29,3 +29,16 @@ install:
     # does not run pip itself (a package install needs an approval each time).
     run: pip install --quiet google-genai==2.33.0
     check: python3 -c "import google.genai" 2>/dev/null
+
+# Checks before output (DAIOps runner 0.45.0 and later). Before a render the employee must have looked at the
+# frames. Without these the runner refuses the render and tells the employee what to do first. Older runners ignore this.
+gates:
+  - id: look-before-render
+    before: '^hyperframes\s+render\b'
+    root: arg-dir
+    requires:
+      - dir: .hyperframes/artifacts/snapshots
+    message: >-
+      Run `hyperframes check --json` until it reports no errors, and read its whole output: do not cut it
+      with head or tail, the verdict comes last. Then run `hyperframes snapshot` (`--review` for a film)
+      and open the PNGs with Read before you render.
