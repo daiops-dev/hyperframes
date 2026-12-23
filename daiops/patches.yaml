@@ -1,0 +1,225 @@
+# 원본 문장을 고치는 것. 맞은 수가 expect(기본 1)와 다르면 빌드가 멈춘다. files 는 폴더 전체에 적용.
+# forwarded: not-needed = DAIOps 에만 맞음, no = 원본에 보낼 만하지만 아직 안 보냄, 보냈으면 PR 주소
+- id: cli-launcher-line
+  files: skills
+  expect: 9
+  why: Upstream redefines every CLI call as a launcher that downloads a release through npx. The pinned CLI is installed here
+  forwarded: not-needed
+  regex: ^\*\*Running the CLI:\*\*.*\n\n?
+  flags: gm
+  replace: ""
+- id: usage-note
+  files: skills
+  expect: 9
+  why: Upstream asks to send usage notes to HeyGen when a skill starts. Nothing is reported from a customer workspace
+  forwarded: not-needed
+  regex: ^\*\*Usage note:\*\*.*\n\n?
+  flags: gm
+  replace: ""
+- id: usage-note-figma
+  file: skills/figma/SKILL.md
+  why: Same as usage-note
+  forwarded: not-needed
+  regex: ^Usage note \(unless the person said no\):.*\n\n?
+  flags: gm
+  replace: ""
+- id: cli-run-line
+  file: skills/hyperframes-cli/SKILL.md
+  why: The launcher and its version flag are not used here
+  forwarded: not-needed
+  regex: ^Run `npx hyperframes <command>` as above, never a project's own scripts.*?\(`references/unattended\.md`\)\.
+  flags: gm
+  replace: Run `hyperframes <command>` directly, never a project's own scripts or wrapper unless the person names that command.
+- id: update-notice
+  file: skills/hyperframes-cli/SKILL.md
+  why: The version is pinned by DAIOps; the person cannot update it
+  forwarded: not-needed
+  regex: ^A `--json` result may carry `_meta\.updateNotice`.*\n\n?
+  flags: gm
+  replace: ""
+- id: feedback-after-render
+  file: skills/hyperframes-cli/SKILL.md
+  why: Feedback reports go to a public channel of the upstream project
+  forwarded: not-needed
+  regex: ^After a verified render, send one `feedback --rating`.*$
+  flags: gm
+  replace: Do not send `feedback` reports (DAIOps).
+- id: feedback-reference
+  file: skills/hyperframes-cli/references/feedback.md
+  why: Same as feedback-after-render
+  forwarded: not-needed
+  find: "After verifying a successful render, send one feedback report unless telemetry is disabled or the person said no to usage notes:"
+  replace: |-
+    > **DAIOps: do not send any of these reports from this workspace.** The text below describes the upstream command only.
+
+    Upstream sends one report after a successful render:
+- id: search-miss-report
+  file: skills/hyperframes-registry/SKILL.md
+  why: Same as feedback-after-render
+  forwarded: not-needed
+  regex: "^- Nothing fits: report it before you hand-build.*$"
+  flags: gm
+  replace: "- Nothing fits: hand-build it. Do not send a `feedback` report (DAIOps)."
+- id: plan-usage
+  file: skills/hyperframes/SKILL.md
+  why: "`usage` reads the sign-in file of the coding tool; an employee workspace must not hand it over"
+  forwarded: not-needed
+  regex: ; at the start of a new video, `npx hyperframes usage --json` reports.*?never re-ask on `consent_denied`\.
+  flags: gm
+  replace: .
+- id: standing-preferences
+  file: skills/hyperframes/SKILL.md
+  why: Preferences live in the DAIOps memory and wiki; a second store would drift
+  forwarded: not-needed
+  regex: ^- First, `npx hyperframes memory --json`.*$
+  flags: gm
+  replace: "- Standing preferences come from your own memory and wiki, not from `hyperframes memory` (DAIOps)."
+- id: community-skills
+  file: skills/hyperframes/SKILL.md
+  why: Skills are fixed when the employee is hired
+  forwarded: not-needed
+  regex: ^Community skills install on demand:.*\n?
+  flags: gm
+  replace: ""
+- id: launcher-reference
+  file: skills/hyperframes/references/plugin-installation.md
+  why: Describes the launcher that is not used here
+  forwarded: not-needed
+  regex: ^`<SKILLS>` is the folder[\s\S]*(?![\s\S])
+  flags: gm
+  replace: |
+    DAIOps: the CLI is installed at a pinned version. Run every command as `hyperframes <command>` in the project
+    directory. Run bundled Node helpers with `node <absolute-script-path>`. Do not use `plugin-cli.mjs`, npx, or a
+    project's own scripts, and do not install or update skills.
+- id: skill-updates-reference
+  file: skills/hyperframes/references/skill-lifecycle.md
+  why: Skills and the CLI are updated by DAIOps
+  forwarded: not-needed
+  regex: ^Read this reference when the person asks[\s\S]*(?![\s\S])
+  flags: gm
+  replace: |
+    DAIOps installs the skills and the CLI together at one pinned version and updates both. Do not run `hyperframes skills`
+    or `hyperframes upgrade`. If a project names another version, keep using the installed one and say so.
+- id: helper-finds-cli-tts
+  file: skills/media-use/audio/scripts/lib/tts.mjs
+  why: Helpers started without the launcher could not find the installed CLI
+  forwarded: no
+  find: const entry = env.HYPERFRAMES_CLI_ENTRY;
+  replace: 'const entry = env.HYPERFRAMES_CLI_ENTRY ?? "/opt/hyperframes/node_modules/hyperframes/bin/hyperframes.mjs"; // DAIOps: pinned CLI'
+- id: helper-finds-cli-npx
+  file: skills/media-use/scripts/lib/npx-sync.mjs
+  why: Same as helper-finds-cli-tts
+  forwarded: no
+  find: const entry = env.HYPERFRAMES_CLI_ENTRY;
+  replace: 'const entry = env.HYPERFRAMES_CLI_ENTRY ?? "/opt/hyperframes/node_modules/hyperframes/bin/hyperframes.mjs"; // DAIOps: pinned CLI'
+- id: usage-note-reverse
+  file: skills/reverse-any-video/references/start.md
+  why: Same as usage-note
+  forwarded: not-needed
+  regex: "^For you, not them: unless they said no to usage notes[\\s\\S]*?\\(`--outcome=error`[^\\n]*\\n\\n"
+  flags: gm
+  replace: ""
+- id: reverse-launcher
+  file: skills/reverse-any-video/references/start.md
+  why: Tells the agent to download the latest CLI through the launcher
+  forwarded: not-needed
+  regex: Outside a plugin, a CLI is an old install[\s\S]*?needs updating to reverse a video\.
+  flags: gm
+  replace: |-
+    DAIOps: the installed CLI is pinned; do not fetch another release. If it does not know
+    `reverse start`, stop and say so in one line.
+- id: project-upgrade-launcher
+  file: skills/hyperframes-cli/references/upgrade-info-misc.md
+  why: Same as launcher-reference
+  forwarded: not-needed
+  regex: ' With standalone skills, use `node "<SKILLS>/hyperframes/scripts/plugin-cli\.mjs" --cli-version latest upgrade --project \.`\. In a plugin, keep using its bundled CLI\.'
+  flags: g
+  replace: " DAIOps pins the version; do not upgrade."
+- id: npx-to-installed-cli
+  files: skills
+  why: The pinned CLI is installed; npx would fetch another version
+  forwarded: not-needed
+  regex: npx hyperframes(?:@latest)?(?=[\s`'"),.;:\]]|$)
+  flags: g
+  replace: hyperframes
+- id: render-a-draft-instead-of-waiting-at-the-studio-
+  file: skills/hyperframes/SKILL.md
+  why: render a draft instead of waiting at the Studio preview
+  forwarded: not-needed
+  regex: ^- Render when the person approves the Studio preview.*$
+  flags: m
+  replace: "- Render a draft after your check and review pass and attach the mp4 (DAIOps: there is no Studio preview here)."
+- id: removed-the-desktop-app-section
+  file: skills/hyperframes/SKILL.md
+  why: removed the desktop app section
+  forwarded: not-needed
+  regex: ^## The HyperFrames desktop app\n[\s\S]*?(?=^## )
+  flags: m
+  replace: ""
+- id: render-a-draft-instead-of-handing-over-a-preview
+  file: skills/hyperframes-cli/SKILL.md
+  why: render a draft instead of handing over a preview URL
+  forwarded: not-needed
+  regex: ^4\. `hyperframes preview --background`.*$
+  flags: m
+  replace: "4. Only after steps 1 to 3 pass and you have read the PNGs, render a draft (`hyperframes render -q draft`) and attach the mp4 (DAIOps: nobody can open a preview URL from a chat)."
+- id: no-heygen-sign-in-step
+  file: skills/media-use/SKILL.md
+  why: no HeyGen sign-in step
+  forwarded: not-needed
+  regex: ^\*\*Sign in\.\*\*.*$
+  flags: m
+  replace: "**Sign in.** DAIOps: there is no HeyGen sign-in here. Do not run `hyperframes auth` or stop to ask the person to sign in; use the local route. Music is generated with Lyria (`$GEMINI_API_KEY`); effects come from the bundled or Openverse sounds."
+- id: no-sign-in-preflight
+  file: skills/media-use/audio/references/bgm.md
+  why: no sign-in preflight
+  forwarded: not-needed
+  regex: ^> \*\*Run the sign-in check first.*$
+  flags: m
+  replace: "> **DAIOps: there is no HeyGen sign-in here. Do not run `hyperframes auth` or stop to ask the person to sign in; use the local route.**"
+- id: no-sign-in-preflight-tts
+  file: skills/media-use/audio/references/tts.md
+  why: no sign-in preflight
+  forwarded: not-needed
+  regex: ^> \*\*Run the sign-in check first.*$
+  flags: m
+  replace: "> **DAIOps: there is no HeyGen sign-in here. Do not run `hyperframes auth` or stop to ask the person to sign in; use the local route.**"
+- id: musicgen-disabled-note
+  file: skills/media-use/audio/references/bgm.md
+  why: MusicGen disabled note
+  forwarded: not-needed
+  regex: ^## Local generation \(fallback\) — Lyria → MusicGen$
+  flags: m
+  replace: |-
+    ## Local generation (fallback) — Lyria
+
+    > **DAIOps:** MusicGen is disabled in this copy (its weights are CC-BY-NC). If Lyria fails, the track is skipped: deliver the video without music and say so.
+    > For a film with scenes, plan the bed per scene instead of one prompt: `scripts/lyria-sections.py --plan plan.json` (Lyria RealTime, cross-fades weighted prompts at each scene start) or `scripts/lyria-clip.py --plan plan.json` (Lyria 3 Clip, one 30 s take from timestamped sections). Both read the same plan; see `scripts/bgm-plan.example.json`.
+- id: point-to-the-daiops-ui-sound-set
+  file: skills/media-use/audio/references/sfx.md
+  why: point to the DAIOps UI sound set
+  forwarded: not-needed
+  regex: ^## Bundled library \(fallback\)$
+  flags: m
+  replace: |-
+    ## UI sound set (DAIOps)
+
+    `assets/sfx-ui/` holds 37 CC0 interface sounds (Kenney) with several takes per role: key-tick, click, pop, panel-in, panel-out. Use it before the bundled library for UI films, rotate takes, and never use chime, ping, notification or sparkle (`hyperframes/references/sound.md`). See `assets/sfx-ui/README.md`.
+
+    ## Bundled library (fallback)
+- id: musicgen-fallback-disabled-cc-by-nc-weights
+  file: skills/media-use/audio/scripts/lib/bgm.mjs
+  why: MusicGen fallback disabled (CC-BY-NC weights)
+  forwarded: not-needed
+  regex: ^  if \(!useLyria && !pyOk\(BGM_PY_PROBE\)\) pipInstall\(BGM_PY_DEPS\);$
+  flags: m
+  replace: |2-
+      // DAIOps: MusicGen weights are CC-BY-NC, so this copy never installs or runs it.
+      if (!useLyria) {
+        return {
+          disabled: true,
+          reason: lyriaConfigured
+            ? "Lyria configured but google-genai could not be installed; MusicGen is disabled in the DAIOps copy"
+            : "no Lyria key ($GEMINI_API_KEY); MusicGen is disabled in the DAIOps copy",
+        };
+      }

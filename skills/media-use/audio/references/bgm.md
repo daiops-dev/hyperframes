@@ -40,7 +40,7 @@ For short launch videos, do not assume the beginning of the retrieved file is th
 > **DAIOps:** MusicGen is disabled in this copy (its weights are CC-BY-NC). If Lyria fails, the track is skipped: deliver the video without music and say so.
 > For a film with scenes, plan the bed per scene instead of one prompt: `scripts/lyria-sections.py --plan plan.json` (Lyria RealTime, cross-fades weighted prompts at each scene start) or `scripts/lyria-clip.py --plan plan.json` (Lyria 3 Clip, one 30 s take from timestamped sections). Both read the same plan; see `scripts/bgm-plan.example.json`.
 
-Spawned **detached** so voice work isn't blocked; `audio_meta.bgm_pending: true` and `bgm_pid` / `bgm_log` are set until it finishes. **Run `scripts/wait-bgm.mjs` before assembling** — it polls the output file / process / log, detects crashes, and writes `bgm_status.json` (`status: ready | failed | timeout | disabled`). A failed/absent track is simply omitted; it never blocks voice/SFX.
+Spawned **detached** so voice work isn't blocked; `audio_meta.bgm_pending: true` and `bgm_pid` / `bgm_log` are set until it finishes. **Run `scripts/wait-bgm.mjs` before assembling** — it polls the output file / process / log, detects crashes, and writes `bgm_status.json` (`status: ready | failed | timeout | missing | disabled`). Music already in place (a retrieved track) is `ready` at once; a track `audio_meta.json` names but that is not on disk is `missing`. A failed/absent track is simply omitted; it never blocks voice/SFX.
 
 | Order | Provider                             | Env / deps                                                                            | Speed                                   | Quality                     |
 | ----- | ------------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------- |
@@ -75,5 +75,6 @@ The engine bakes BPM / scale into the **prompt text** (via the inference above) 
 | Neither Lyria nor MusicGen can run (generate) | `bgm` disabled with a `pip install …` hint. Voice + SFX still render.                    |
 | Generate still rendering at assemble time     | `bgm_pending: true`; `wait-bgm.mjs` waits/checks and writes `bgm_status.json` first.     |
 | Generate crashed                              | `wait-bgm.mjs` → `bgm_status.json { status: "failed" }`; the `<audio>` track is omitted. |
+| Generate again over an earlier track          | The earlier track stays until the new one is complete; use it only on status `ready`.    |
 
 BGM failure never blocks a render.

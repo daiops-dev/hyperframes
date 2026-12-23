@@ -1,8 +1,8 @@
 hyperframes (DAIOps copy)
-Copyright 2026 Gemmy Studio Inc. (modifications)
+Copyright 2026 Gemmy Studio Inc. (additions and modifications)
 
-This product is a modified copy of HyperFrames (v0.9.9),
-Copyright 2026 HeyGen, Inc., licensed under the Apache License, Version 2.0.
+This repository is a copy of heygen-com/hyperframes (commit 78f4432694ed91817a9be6b62e2c02fb46026855),
+Copyright 2026 HeyGen, Inc., licensed under the Apache License, Version 2.0 (see LICENSE, unchanged).
 Original: https://github.com/heygen-com/hyperframes
 
-Modified files are listed in CHANGES.md.
+Added, removed and modified files are listed in CHANGES.md.

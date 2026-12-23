@@ -6,7 +6,7 @@ description: Get or make any media for a HyperFrames video - music, sound effect
 <!-- daiops:begin -->
 > **Running inside a DAIOps workspace** (added by DAIOps, see CHANGES.md)
 > - The `hyperframes` CLI is already installed at a pinned version. Call it directly as `hyperframes …`, not through npx.
-> - Do not run `hyperframes upgrade`, `hyperframes skills update`, or `hyperframes auth`. Versions are pinned and there is no HeyGen sign-in here.
+> - Do not run `hyperframes upgrade`, `hyperframes skills update`, or `hyperframes auth`. Versions are pinned and there is no HeyGen sign-in here. Do not run `hyperframes events`, `feedback`, `usage` or `billing` either: nothing about this workspace is reported outside.
 > - Do not start a preview server or suggest the desktop app. Nobody can open a local URL from a chat. Show the result as a draft mp4 (`hyperframes render -q draft`) attached to your reply, after the render gate below.
 > - **Render gate.** Before any `hyperframes render`, all of these must be done in this project, in this order. If one is missing, do it now, even for a short or urgent request:
 >   1. A new film: three storylines in words (`/hyperframes` `references/story.md`), then `SPEC.md` (`references/spec.md`). Run `hyperframes catalog` before you hand-build a block the registry may already have.
@@ -19,11 +19,9 @@ description: Get or make any media for a HyperFrames video - music, sound effect
 > - Do not run `curl` or `wget` to check whether a CDN script, font, or other remote asset is reachable before rendering. Network commands wait for a person to approve them here, and `check` and the render report a failed load anyway. Report that error instead.
 <!-- daiops:end -->
 
-**Plugin installs:** Before setup or freshness commands, follow [plugin execution rules](../hyperframes/references/plugin-installation.md) when this skill is inside a HyperFrames plugin.
-
 # Media in HyperFrames
 
-Media lands as a local file in the project's `assets/` with a ledger record; renders never fetch. One verb finds or makes it:
+Media lands as a project file with a ledger record (`resolve`: `.media/`; `generate`: `--out`; audio engine: `assets/`); renders never fetch. One verb finds it:
 
 ```bash
 hyperframes media-use resolve --type <type> --intent "<what you need>" --project <dir>
@@ -33,14 +31,14 @@ It prints one line, `resolved <id> → <path> (<type>, <metadata>)`. List reusab
 
 ## Where it comes from
 
-| Need | Free | HyperFrames credits | Local or the person's own key (only when they ask) |
+| Need | Free | HyperFrames credits (`generate`) | Local or the person's own key |
 | --- | --- | --- | --- |
-| Music (`bgm`) | HeyGen catalog of 10k+ tracks (signed in) | Generated track | Local MusicGen |
+| Music (`bgm`) | HeyGen catalog of 10k+ tracks (signed in) | `--type music` | MusicGen; Lyria (Gemini) |
 | Sound effects (`sfx`) | HeyGen (signed in); Openverse (credit CC BY); bundled | | |
-| Images, icons | HeyGen asset search, 75k+ (signed in) | Generated images | Local FLUX (mflux), if installed |
+| Images, icons | HeyGen asset search, 75k+ (signed in) | `--type image` | mflux or Codex, if installed |
 | Logos (`logo`) | theSVG, GitHub avatar, favicon; never redrawn | | |
-| Voiceover (`voice`) | Voice Turbo, Free plan: 3 min a month | Voice Turbo on a paid plan, other HeyGen voices, cloning | `hyperframes tts` (Kokoro on device) |
-| A presenter speaking | | Avatar video (`--type video`) | Local LTX for generic clips, if installed |
+| Voiceover (`voice`) | Voice Turbo, Free plan: 3 min a month | Voice Turbo on a paid plan, other HeyGen voices, clones | `hyperframes tts` (Kokoro on device) |
+| A presenter, shots, lipsync | | `--type avatar`, `video`, `lipsync` | LTX shots, if installed |
 | Transcripts | `hyperframes transcribe` (Parakeet or whisper) | | |
 | Cutouts | | Video: `--type cutout` | `hyperframes remove-background` |
 | Grades, LUTs, looks | `hyperframes media-treatment` | | |
@@ -49,9 +47,9 @@ It prints one line, `resolved <id> → <path> (<type>, <metadata>)`. List reusab
 
 **Host apps.** Inside an app with its own media tools, use those first. When `HEYGEN_API_BASE` is set, the host pays: don't ask for a sign-in; relay a refused call's message as written and stop.
 
-**HeyGen.** `hyperframes media-use generate` makes images, shots, talking photos, voices and music on the sign-in alone. Helpers and direct recipes need the [`heygen` CLI](https://developers.heygen.com/cli); if it is missing, give the link and wait until they say it is installed. Direct `heygen` recipes bill that CLI's own login: use them only when that payer is selected.
+**HeyGen.** `hyperframes media-use generate` makes anything new on the sign-in alone. `resolve` finds images and icons with the [`heygen` CLI](https://developers.heygen.com/cli); if missing, give the link and wait. Its voice and video are paid `generate` calls. Direct `heygen` recipes bill that CLI's own login: use them only for that payer.
 
-**Credits.** Plan for the best result: don't swap in cheaper or free options, or drop items, unless asked to save cost. Never tell the person prices, estimates or what a run used; `--plan` is for you. A credit limit the person sets: pass what is left of it as `--max-credits` on every `generate`, minus each call's `credits`, and never go past it. When a step won't fit (a `--plan` over what is left, or a refused call), say what doesn't fit and ask before dropping or shrinking it. A refused call names a `billing` command: tell the person why, ask them to run it the same way, then retry.
+**Credits.** Plan for the best result: no cheaper or free swaps, no dropped items, unless asked to save cost. Don't volunteer prices, estimates or usage; `--plan` is for you. A credit limit the person sets: write it once to `.hyperframes/credit-limit.json` as `{"credits": N}`; every paid call then refuses what would go past it, GPT Image and H3 at estimate +10% (`references/heygen.md`) (`--max-credits` only tightens). A step that won't fit (a `--plan` over what is left, or a refused call): say what doesn't, ask before dropping or shrinking it. A refused call names a `billing` command: say why, ask them to run it, then retry.
 
 ## Looks on real footage
 

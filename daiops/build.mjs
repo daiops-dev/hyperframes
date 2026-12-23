@@ -1,291 +1,109 @@
 #!/usr/bin/env node
 /**
- * Builds the DAIOps copy of HyperFrames from an upstream checkout.
- *
- *   node daiops/build.mjs <upstream-tag>      (run at the repository root, on a checkout of that tag)
- *
- * Why a build and not a rebase: the full upstream archive is about 150 MB and DAIOps stores a
- * talent's whole repository archive (80 MB limit). Only `skills/` is needed. Deleting the rest
- * in a commit and rebasing it would conflict on every upstream change, so the copy is rebuilt
- * from each upstream tag instead. Every patch counts its matches and the build fails on zero,
- * so a reworded upstream file cannot silently drop a fix.
+ * 원본 + daiops/ 덧댐 → 인재 저장소 트리. 모든 fork 가 같은 파일을 쓴다(저장소마다 다른 것은 daiops/ 안의 선언뿐).
+ *   node build.mjs <원본 체크아웃> <daiops 폴더> <결과 폴더>
+ * 원본을 고치지 않고 새 폴더에 만든다. 하나라도 어긋나면 멈춘다: 원본 커밋, 고칠 문장의 맞은 수, 덧붙일 파일의 충돌.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+const YAML = createRequire(process.env.DAIOPS_MODULES ?? import.meta.url)('yaml')
 
-const ref = process.argv[2]
-if (!ref || !/^v\d+\.\d+\.\d+$/.test(ref)) {
-  console.error('usage: node daiops/build.mjs vX.Y.Z')
-  process.exit(2)
-}
-const cliVersion = ref.slice(1)
-const root = process.cwd()
-const here = path.join(root, 'daiops')
-for (const p of ['skills', 'LICENSE', 'daiops']) {
-  if (!fs.existsSync(path.join(root, p))) {
-    console.error(`missing ${p}: run at the repository root on an upstream checkout with daiops/ restored`)
-    process.exit(2)
-  }
+const [up, ours, out] = process.argv.slice(2).map((p) => path.resolve(p))
+if (!out) { console.error('usage: build.mjs <upstream> <daiops dir> <out>'); process.exit(2) }
+const read = (p) => fs.readFileSync(p, 'utf8')
+const src = YAML.parse(read(path.join(ours, 'source.yaml')))
+const patches = fs.existsSync(path.join(ours, 'patches.yaml')) ? YAML.parse(read(path.join(ours, 'patches.yaml'))) : []
+const problems = []
+
+const head = execFileSync('git', ['-C', up, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+if (head !== src.commit) problems.push(`원본 커밋이 다름: ${head} (선언 ${src.commit})`)
+
+// 1. 남길 것만 복사. git 이 아는 파일만 본다(작업 찌꺼기, __pycache__ 가 섞이지 않게)
+fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true })
+const all = execFileSync('git', ['-C', up, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
+const under = (f, dirs) => dirs.some((d) => f === d || f.startsWith(`${d.replace(/\/$/, '')}/`))
+for (const k of src.keep) if (!all.some((f) => under(f, [k]))) problems.push(`keep 이 원본에 없음: ${k}`)
+const kept = all.filter((f) => under(f, src.keep) && !under(f, src.drop ?? []))
+for (const f of kept) {
+  if (fs.lstatSync(path.join(up, f)).isSymbolicLink()) { problems.push(`심볼릭 링크는 옮기지 않음: ${f}`); continue }
+  fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.copyFileSync(path.join(up, f), path.join(out, f))
 }
 
-// 1. Keep only what a DAIOps employee needs.
-const KEEP = new Set(['.git', 'skills', 'LICENSE', 'CREDITS.md', 'daiops'])
-const removed = []
-for (const entry of fs.readdirSync(root)) {
-  if (KEEP.has(entry)) continue
-  fs.rmSync(path.join(root, entry), { recursive: true, force: true })
-  removed.push(entry)
-}
-
-// 2. Patch skills/.
+// 2. 고칠 문장. find 는 글자 그대로, regex 는 정규식. file 은 맞은 수가 expect 와 같아야 하고,
+//    files(폴더)는 여러 파일을 한꺼번에 고친다. 맞은 수가 0 이면 멈춘다
+const rows = []
 const TEXT = /\.(md|mjs|js|cjs|ts|sh|py|txt|json|ya?ml|html)$/
-const NPX = /npx hyperframes(?:@latest)?(?=[\s`'"),.;:\]]|$)/g
-const FRESH = /^> \*\*First, keep this skill fresh.*\n?/gm
-const RULES = fs.readFileSync(path.join(here, 'rules.md'), 'utf8').trim()
-const RULES_BLOCK = /<!-- daiops:begin -->[\s\S]*?<!-- daiops:end -->\n*/
-
-const changes = new Map()
-const note = (file, what, n) => {
-  if (n === 0) return
-  const c = changes.get(file) ?? {}
-  c[what] = (c[what] ?? 0) + n
-  changes.set(file, c)
-}
-let skillFiles = 0
-const problems0 = []
-
-function walk(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, entry.name)
-    if (entry.isDirectory()) walk(p)
-    else if (TEXT.test(entry.name)) patch(p)
+for (const p of patches) {
+  const re = p.regex ? new RegExp(p.regex, p.flags ?? 'gm') : null
+  const swap = (t) => re ? [t.match(re)?.length ?? 0, t.replace(re, () => p.replace)] : [t.split(p.find).length - 1, t.split(p.find).join(p.replace)]
+  const targets = p.files ? kept.filter((f) => under(f, [p.files]) && TEXT.test(f)) : [p.file]
+  let n = 0, touched = 0
+  for (const f of targets) {
+    const file = path.join(out, f)
+    if (!fs.existsSync(file)) { problems.push(`${p.id}: 파일 없음 ${f}`); continue }
+    const [k, text] = swap(read(file)); if (!k) continue
+    fs.writeFileSync(file, text); n += k; touched++
   }
+  if (p.files && p.expect === undefined ? n === 0 : n !== (p.expect ?? 1)) problems.push(`${p.id}: ${n}곳 맞음, 기대 ${p.expect ?? (p.files ? '1 이상' : 1)} (${p.files ?? p.file})`)
+  rows.push({ ...p, n, touched })
+}
+for (const x of src.forbid ?? []) for (const f of kept.filter((k) => TEXT.test(k))) if (new RegExp(x.regex, 'i').test(read(path.join(out, f)))) problems.push(`남으면 안 되는 문장: ${x.why} (${f})`)
+
+// 3. 스킬마다 작업 공간 규칙(frontmatter 바로 뒤)
+const rules = path.join(ours, 'rules.md'); let ruled = 0
+const skills = kept.filter((f) => /(^|\/)SKILL\.md$/.test(f))
+if (fs.existsSync(rules)) for (const f of skills) {
+  const t = read(path.join(out, f)); const fm = t.match(/^---\n[\s\S]*?\n---\n/)
+  if (!fm) { problems.push(`frontmatter 없음: ${f}`); continue }
+  fs.writeFileSync(path.join(out, f), `${fm[0]}\n${read(rules).trim()}\n\n${t.slice(fm[0].length).replace(/^\n+/, '')}`); ruled++
 }
 
-function patch(file) {
-  const rel = path.relative(root, file)
-  let text = fs.readFileSync(file, 'utf8')
-  const before = text
-
-  const npx = text.match(NPX)?.length ?? 0
-  text = text.replace(NPX, 'hyperframes')
-  note(rel, 'npx hyperframes -> hyperframes', npx)
-
-  if (path.basename(file) === 'SKILL.md') {
-    skillFiles += 1
-    const fresh = text.match(FRESH)?.length ?? 0
-    text = text.replace(FRESH, '')
-    note(rel, 'removed "keep this skill fresh" update prompt', fresh)
-
-    text = text.replace(RULES_BLOCK, '')
-    const fm = text.match(/^---\n[\s\S]*?\n---\n/)
-    const at = fm ? fm[0].length : 0
-    text = `${text.slice(0, at)}\n${RULES}\n\n${text.slice(at).replace(/^\n+/, '')}`
-    note(rel, 'added DAIOps workspace rules block', 1)
-  }
-
-  if (text !== before) fs.writeFileSync(file, text)
+// 4. 덧붙일 파일. 원본에 같은 경로가 있으면 멈춘다
+const extras = []; const extra = path.join(ours, 'extra')
+if (fs.existsSync(extra)) for (const e of fs.readdirSync(extra, { recursive: true, withFileTypes: true })) {
+  if (!e.isFile()) continue
+  const rel = path.relative(extra, path.join(e.parentPath, e.name))
+  if (all.includes(rel)) { problems.push(`덧붙일 파일이 원본과 겹침: ${rel}`); continue }
+  fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true }); fs.copyFileSync(path.join(extra, rel), path.join(out, rel)); extras.push(rel)
 }
 
-walk(path.join(root, 'skills'))
+// 5. 뿌리 파일과 고지
+const link = `https://github.com/${src.repo}`
+const install = path.join(ours, 'install.yaml')
+if (fs.existsSync(install)) fs.writeFileSync(path.join(out, 'daiops.yaml'), `# Built from daiops/install.yaml. Do not edit here.\nschema: 1\nupstream:\n  repo: ${src.repo}\n  ref: ${src.ref ?? src.commit}\n${read(install).replaceAll('{{VERSION}}', (src.ref ?? '').replace(/^v/, ''))}`)
+fs.writeFileSync(path.join(out, 'NOTICE'), `${src.repo.split('/')[1]} (DAIOps copy)
+Copyright 2026 Gemmy Studio Inc. (additions and modifications)
 
-// 2b. Targeted patches where the upstream text tells the agent to do what a DAIOps workspace cannot
-// (HeyGen sign-in, Studio preview, the desktop app) or must not (MusicGen, CC-BY-NC weights).
-// Each patch must match exactly `expect` times, so a reworded upstream file fails the build.
-const NO_SIGNIN = 'DAIOps: there is no HeyGen sign-in here. Do not run `hyperframes auth` or stop to ask the person to sign in; use the local route.'
-const PATCHES = [
-  {
-    file: 'skills/hyperframes/SKILL.md',
-    what: 'render a draft instead of waiting at the Studio preview',
-    find: /^- Render when the person approves the Studio preview.*$/m,
-    replace: '- Render a draft after your check and review pass and attach the mp4 (DAIOps: there is no Studio preview here).',
-    expect: 1,
-  },
-  {
-    file: 'skills/hyperframes/SKILL.md',
-    what: 'removed the desktop app section',
-    find: /^## The HyperFrames desktop app\n[\s\S]*?(?=^## )/m,
-    replace: '',
-    expect: 1,
-  },
-  {
-    file: 'skills/hyperframes-cli/SKILL.md',
-    what: 'render a draft instead of handing over a preview URL',
-    find: /^4\. `hyperframes preview --background`.*$/m,
-    replace: '4. Only after steps 1 to 3 pass and you have read the PNGs, render a draft (`hyperframes render -q draft`) and attach the mp4 (DAIOps: nobody can open a preview URL from a chat).',
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/SKILL.md',
-    what: 'no HeyGen sign-in step',
-    find: /^\*\*Sign in\.\*\*.*$/m,
-    replace: `**Sign in.** ${NO_SIGNIN} Music is generated with Lyria (\`$GEMINI_API_KEY\`); effects come from the bundled or Openverse sounds.`,
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/audio/references/bgm.md',
-    what: 'no sign-in preflight',
-    find: /^> \*\*Run the Preflight first.*$/m,
-    replace: `> **${NO_SIGNIN}**`,
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/audio/references/tts.md',
-    what: 'no sign-in preflight',
-    find: /^> \*\*Run the Preflight first.*$/m,
-    replace: `> **${NO_SIGNIN}**`,
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/audio/references/bgm.md',
-    what: 'MusicGen disabled note',
-    find: /^## Local generation \(fallback\) — Lyria → MusicGen$/m,
-    replace: '## Local generation (fallback) — Lyria\n\n> **DAIOps:** MusicGen is disabled in this copy (its weights are CC-BY-NC). If Lyria fails, the track is skipped: deliver the video without music and say so.\n> For a film with scenes, plan the bed per scene instead of one prompt: `scripts/lyria-sections.py --plan plan.json` (Lyria RealTime, cross-fades weighted prompts at each scene start) or `scripts/lyria-clip.py --plan plan.json` (Lyria 3 Clip, one 30 s take from timestamped sections). Both read the same plan; see `scripts/bgm-plan.example.json`.',
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/audio/references/sfx.md',
-    what: 'point to the DAIOps UI sound set',
-    find: /^## Bundled library \(fallback\)$/m,
-    replace: '## UI sound set (DAIOps)\n\n`assets/sfx-ui/` holds 37 CC0 interface sounds (Kenney) with several takes per role: key-tick, click, pop, panel-in, panel-out. Use it before the bundled library for UI films, rotate takes, and never use chime, ping, notification or sparkle (`hyperframes/references/sound.md`). See `assets/sfx-ui/README.md`.\n\n## Bundled library (fallback)',
-    expect: 1,
-  },
-  {
-    file: 'skills/media-use/audio/scripts/lib/bgm.mjs',
-    what: 'MusicGen fallback disabled (CC-BY-NC weights)',
-    find: /^  if \(!useLyria && !pyOk\(BGM_PY_PROBE\)\) pipInstall\(BGM_PY_DEPS\);$/m,
-    replace: [
-      '  // DAIOps: MusicGen weights are CC-BY-NC, so this copy never installs or runs it.',
-      '  if (!useLyria) {',
-      '    return {',
-      '      disabled: true,',
-      '      reason: lyriaConfigured',
-      '        ? "Lyria configured but google-genai could not be installed; MusicGen is disabled in the DAIOps copy"',
-      '        : "no Lyria key ($GEMINI_API_KEY); MusicGen is disabled in the DAIOps copy",',
-      '    };',
-      '  }',
-    ].join('\n'),
-    expect: 1,
-  },
-]
-for (const p of PATCHES) {
-  const file = path.join(root, p.file)
-  if (!fs.existsSync(file)) {
-    problems0.push(`patch target missing: ${p.file}`)
-    continue
-  }
-  const text = fs.readFileSync(file, 'utf8')
-  const flags = p.find.flags.includes('g') ? p.find.flags : `${p.find.flags}g`
-  const n = text.match(new RegExp(p.find.source, flags))?.length ?? 0
-  if (n !== p.expect) {
-    problems0.push(`${p.file}: "${p.what}" matched ${n}, expected ${p.expect}`)
-    continue
-  }
-  fs.writeFileSync(file, text.replace(p.find, p.replace))
-  note(p.file, p.what, n)
-}
+This repository is a copy of ${src.repo} (commit ${src.commit}),
+${src.copyright}, licensed under the ${src.license} (see LICENSE, unchanged).
+Original: ${link}
+${src.notice ? `\n${src.notice.trim()}\n` : ''}
+Added, removed and modified files are listed in CHANGES.md.
+`)
+fs.writeFileSync(path.join(out, 'README.md'), `# ${src.repo.split('/')[1]} (DAIOps copy)\n\nBuilt from [${src.repo}](${link}) commit \`${src.commit}\`. ${src.license}, see \`LICENSE\`.\nEdit only \`daiops/\`. See \`CHANGES.md\` for what differs from the original.\n`)
+fs.cpSync(ours, path.join(out, 'daiops'), { recursive: true })
+const dropped = [...new Set(all.filter((f) => !kept.includes(f)).map((f) => under(f, src.keep) ? f : f.split('/')[0]))].sort()
+fs.writeFileSync(path.join(out, 'CHANGES.md'), `# Changes from ${src.repo}
 
-// 2c. Files DAIOps adds inside skills/ (daiops/extra/skills/** → skills/**). Never overwrite an upstream file:
-// an extra that collides with upstream fails the build, so a new upstream file cannot be silently replaced.
-const extraRoot = path.join(here, 'extra', 'skills')
-const upstreamHas = (p) => {
-  try {
-    execFileSync('git', ['cat-file', '-e', `${ref}:${p}`], { cwd: root, stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-const extras = []
-if (fs.existsSync(extraRoot)) {
-  ;(function copy(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const src = path.join(dir, entry.name)
-      if (entry.isDirectory()) { copy(src); continue }
-      const rel = path.relative(extraRoot, src)
-      const dest = path.join(root, 'skills', rel)
-      // A path upstream ships at this tag is upstream's: never overwrite it. Anything else is ours to (re)write,
-      // including our own copy from an earlier build on this branch.
-      if (upstreamHas(`skills/${rel}`)) { problems0.push(`extra collides with upstream: skills/${rel}`); continue }
-      fs.mkdirSync(path.dirname(dest), { recursive: true })
-      fs.copyFileSync(src, dest)
-      extras.push(`skills/${rel}`)
-    }
-  })(extraRoot)
-}
+Built from [${src.repo}](https://github.com/${src.repo}) ${src.ref ? `\`${src.ref}\` ` : ''}commit \`${src.commit}\` by \`daiops/\`. Do not edit the built files by hand.
 
-// 3. Files DAIOps adds.
-const fill = (s) => s.replaceAll('{{UPSTREAM_REF}}', ref).replaceAll('{{CLI_VERSION}}', cliVersion)
-fs.writeFileSync(path.join(root, 'daiops.yaml'), fill(fs.readFileSync(path.join(here, 'daiops.template.yaml'), 'utf8')))
-fs.writeFileSync(path.join(root, 'README.md'), fill(fs.readFileSync(path.join(here, 'README.template.md'), 'utf8')))
-fs.writeFileSync(path.join(root, 'NOTICE'), fill(fs.readFileSync(path.join(here, 'NOTICE.template'), 'utf8')))
+## Removed
 
-// 4. Totals and the gate.
-const total = (what) => [...changes.values()].reduce((a, c) => a + (c[what] ?? 0), 0)
-const totals = {
-  npx: total('npx hyperframes -> hyperframes'),
-  fresh: total('removed "keep this skill fresh" update prompt'),
-  rules: total('added DAIOps workspace rules block'),
-}
-let leftover = 0
-let freshLeft = 0
-;(function count(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, entry.name)
-    if (entry.isDirectory()) count(p)
-    else if (TEXT.test(entry.name)) {
-      const t = fs.readFileSync(p, 'utf8')
-      leftover += t.match(/npx hyperframes/g)?.length ?? 0
-      freshLeft += t.match(/keep this skill fresh/gi)?.length ?? 0
-    }
-  }
-})(path.join(root, 'skills'))
+${dropped.map((d) => `\`${d}\``).join(', ')}
 
-const problems = [...problems0]
-if (totals.npx === 0) problems.push('no `npx hyperframes` was replaced (did upstream change its wording?)')
-// Upstream dropped the "keep this skill fresh" prompt by v0.9.x; what matters is that none is left.
-if (freshLeft !== 0) problems.push(`${freshLeft} "keep this skill fresh" prompt(s) left in skills/ (did upstream reword it?)`)
-if (totals.rules !== skillFiles || skillFiles === 0) problems.push(`rules block added to ${totals.rules} of ${skillFiles} SKILL.md`)
-if (leftover !== 0) problems.push(`${leftover} \`npx hyperframes\` left in skills/`)
+## Added
 
-// 5. CHANGES.md, the Apache-2.0 "prominent notice" of modified files.
-const rows = [...changes.entries()]
-  .sort(([a], [b]) => a.localeCompare(b))
-  .map(([file, c]) => `| \`${file}\` | ${Object.entries(c).map(([w, n]) => `${w} (${n})`).join('; ')} |`)
-fs.writeFileSync(
-  path.join(root, 'CHANGES.md'),
-  [
-    '# Changes from HyperFrames',
-    '',
-    `Built from [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) \`${ref}\` by \`daiops/build.mjs\`.`,
-    '',
-    '## Removed',
-    '',
-    `Everything outside \`skills/\` except \`LICENSE\` and \`CREDITS.md\`: ${removed.sort().map((r) => `\`${r}\``).join(', ')}.`,
-    '',
-    '## Added',
-    '',
-    '- `daiops.yaml`: pinned tools DAIOps installs for employees hired from this talent',
-    '- `NOTICE`, this file, and `README.md` (replaces the upstream README)',
-    '- `daiops/`: the build script and templates',
-    ...(extras.length
-      ? [`- ${extras.length} files from \`daiops/extra/skills/\`: ${[...new Set(extras.map((e) => path.dirname(e)))].sort().map((d) => `\`${d}/\``).join(', ')}`]
-      : []),
-    '',
-    '## Modified',
-    '',
-    `Totals: ${totals.npx} \`npx hyperframes\` calls, ${totals.fresh} update prompts removed, rules block in ${totals.rules} \`SKILL.md\`.`,
-    '',
-    '| File | Change |',
-    '|---|---|',
-    ...rows,
-    '',
-  ].join('\n'),
-)
+\`daiops.yaml\`, \`NOTICE\`, this file, \`daiops/\`${extras.length ? `, ${extras.map((e) => `\`${e}\``).join(', ')}` : ''}
 
-console.log(JSON.stringify({ ref, cliVersion, skillFiles, totals, leftover, removed: removed.length, modifiedFiles: changes.size }, null, 2))
-if (problems.length > 0) {
-  console.error(`BUILD FAILED:\n- ${problems.join('\n- ')}`)
-  process.exit(1)
-}
+## Modified
+
+${ruled ? `A DAIOps workspace rules block after the frontmatter of ${ruled} \`SKILL.md\` files. ` : ''}\`README.md\` is replaced.
+
+| Id | File | Why | For upstream |
+|---|---|---|---|
+${rows.map((p) => `| ${p.id} | ${p.files ? `\`${p.files}\` (${p.touched} files, ${p.n} places)` : `\`${p.file}\``} | ${p.why} | ${p.forwarded} |`).join('\n')}
+`)
+console.log(JSON.stringify({ upstream: all.length, kept: kept.length, skills: skills.length, patches: rows.length, ruled, extras: extras.length }))
+if (problems.length) { console.error(`멈춤:\n- ${problems.join('\n- ')}`); process.exit(1) }
