@@ -35,6 +35,7 @@ A DAIOps workspace rules block after the frontmatter of 9 `SKILL.md` files. `REA
 | reverse-launcher | `skills/reverse-any-video/references/start.md` | Tells the agent to download the latest CLI through the launcher | not-needed |
 | project-upgrade-launcher | `skills/hyperframes-cli/references/upgrade-info-misc.md` | Same as launcher-reference | not-needed |
 | npx-to-installed-cli | `skills` (78 files, 457 places) | The pinned CLI is installed; npx would fetch another version | not-needed |
+| scene-mount-example | `skills/hyperframes/SKILL.md` | Harness fix (1), commit 27d1dd5e16. Scene files were left unmounted in 4 of 15 test chats and check still passed; 0 of 15 after this line (12-23 retest 5a7622cfcf) | no |
 | render-a-draft-instead-of-waiting-at-the-studio- | `skills/hyperframes/SKILL.md` | render a draft instead of waiting at the Studio preview | not-needed |
 | removed-the-desktop-app-section | `skills/hyperframes/SKILL.md` | removed the desktop app section | not-needed |
 | render-a-draft-instead-of-handing-over-a-preview | `skills/hyperframes-cli/SKILL.md` | render a draft instead of handing over a preview URL | not-needed |

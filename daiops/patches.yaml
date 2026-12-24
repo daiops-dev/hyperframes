@@ -142,6 +142,13 @@
   regex: npx hyperframes(?:@latest)?(?=[\s`'"),.;:\]]|$)
   flags: g
   replace: hyperframes
+- id: scene-mount-example
+  file: skills/hyperframes/SKILL.md
+  why: "Harness fix (1), commit 27d1dd5e16. Scene files were left unmounted in 4 of 15 test chats and check still passed; 0 of 15 after this line (12-23 retest 5a7622cfcf)"
+  forwarded: no
+  regex: ^(?=Build what was asked:)
+  flags: m
+  replace: "A scene file shows nothing until the root mounts it with a host such as `<div id=\"intro\" data-composition-id=\"intro\" data-composition-src=\"compositions/intro.html\" data-start=\"0\" data-duration=\"4\" data-width=\"1920\" data-height=\"1080\"></div>`. `check` passes even when no scene is mounted, so a missing host shows only in the snapshot.\n\n"
 - id: render-a-draft-instead-of-waiting-at-the-studio-
   file: skills/hyperframes/SKILL.md
   why: render a draft instead of waiting at the Studio preview

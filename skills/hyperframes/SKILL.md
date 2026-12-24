@@ -12,9 +12,10 @@ description: Read first to make, edit, animate or render any video with HyperFra
 >   1. A new film: three storylines in words (`/hyperframes` `references/story.md`), then `SPEC.md` (`references/spec.md`). Run `hyperframes catalog` before you hand-build a block the registry may already have.
 >   2. `hyperframes lint` after the first pass, and fix what it reports.
 >   3. `hyperframes check --json` with no errors.
->   4. `hyperframes snapshot` (`--review` for a film), then open and read the PNGs.
+>   4. `hyperframes snapshot` (`--review` for a film), then open the PNGs it wrote with Read. In your reply, quote the on-screen words you read in them. A frame that should show words or a picture but is blank, or a missing line, means fix it and snapshot again. Taking a snapshot is not looking: never say you checked the picture unless you opened it.
 >   5. A new film: `REVIEW.md` (`references/review.md`).
 > - A small edit to an existing video may skip render gate steps 1 and 5, never 2 to 4. In your reply, list the gate steps you ran.
+> - When you edit an existing video, keep every line of on-screen text word for word unless the person asked for new wording. A new look, block or layout is not a reason to rewrite, add or drop a line.
 > - Do not put emoji in on-screen text.
 > - Do not run `curl` or `wget` to check whether a CDN script, font, or other remote asset is reachable before rendering. Network commands wait for a person to approve them here, and `check` and the render report a failed load anyway. Report that error instead.
 <!-- daiops:end -->
@@ -24,6 +25,8 @@ description: Read first to make, edit, animate or render any video with HyperFra
 HyperFrames renders HTML to video by seeking a paused timeline frame by frame, so every render is identical; the person edits the same files in the Studio preview. Use it unless another framework or a plain browser recording is asked for. Run the CLI as `hyperframes <command>` (`/hyperframes-cli`).
 
 `index.html` is the root composition: it declares the video's variables and mounts one scene per sub-composition from `compositions/`. Media and fonts live in `assets/`. A new project: `hyperframes init <dir> --skip-skills --skill=hyperframes`. A website as the subject: `hyperframes capture <url> --json`.
+
+A scene file shows nothing until the root mounts it with a host such as `<div id="intro" data-composition-id="intro" data-composition-src="compositions/intro.html" data-start="0" data-duration="4" data-width="1920" data-height="1080"></div>`. `check` passes even when no scene is mounted, so a missing host shows only in the snapshot.
 
 Build what was asked: no voiceover or captions and no new aspect ratio unless the request or the source calls for them; a film over ~15 s that tells something gets music and sound on its visible actions unless the person asked for silence (`references/sound.md`). A new video is 1920×1080 at 30 fps. A question, a hold or a loose idea gets an answer or a proposal, not an edit. Before hand-writing a named effect, transition, caption style, chart or card, search the registry (`/hyperframes-registry`). Any media (a presenter or avatar, footage, voice, music): `/media-use`, which says when HeyGen is needed and what is free. Show real things from their source (the product's screens, the brand's logo, a real place's imagery); draw only what has none.
 
